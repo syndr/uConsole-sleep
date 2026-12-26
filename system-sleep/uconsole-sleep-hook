@@ -1,0 +1,5 @@
+#!/bin/sh
+# systemd-sleep hook from uconsole-sleep: $1 = pre|post, $2 = suspend|hibernate|...
+cd /usr/local/lib/uconsole-sleep || exit 0
+python3 -u sleep_suspend_hook.py "$@" 2>&1 | logger -t uconsole-sleep-hook
+exit 0

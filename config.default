@@ -6,6 +6,27 @@
 # default 0.7
 #HOLD_TRIGGER_SEC=1.3
 
+### POWERKEY_SHORT_ACTION --- [display/suspend/none] --- Short press of the power key
+###  - display: toggle the screen (screen-off sleep, the system keeps running)
+###  - suspend: suspend-to-RAM. Needs a kernel with deep suspend
+###    (/sys/power/mem_sleep lists "deep"); on any other kernel, including
+###    Rex's 7.3.1 kernel, it falls back to "display" and logs that once.
+###    While suspended nothing wakes the device but the power key (and the RTC):
+###    no keyboard, network or USB wake, SSH sessions and VPNs stall. On the
+###    uConsole suspend kernel the key is polled through the RTC, so waking
+###    can take up to ~5 s.
+# default display
+#POWERKEY_SHORT_ACTION=suspend
+
+### POWERKEY_LONG_ACTION --- [menu/suspend/display/none] --- Long press (hold)
+###  - menu: emit KEY_POWER so the desktop shows its power menu (as before)
+###  - suspend: as above, falls back to "display" without kernel support
+###  - On Rex's kernel the hold time is HOLD_TRIGGER_SEC; on the uConsole
+###    suspend kernel the PMIC driver times it (2.5 s) and sends its own codes,
+###    which this service also understands.
+# default menu
+#POWERKEY_LONG_ACTION=suspend
+
 ### POWERKEY_DPMS_OFF_CMD --- shell command --- Ask the compositor to DPMS off on power-key sleep
 ###  - Run as the logged-in graphical user (environment taken from the running
 ###    session) before the backlight/DRM writes. Without it a Wayland compositor
@@ -105,6 +126,14 @@
 ###    running finishes slower. 100 = one full core, 400 = no effective cap.
 # default empty (no cap)
 #SLEEP_CPU_QUOTA=50
+
+### SLEEP_SUSPEND_AFTER_MIN --- [0~] --- Suspend-to-RAM after the screen is off this long
+###  - Only on battery and only on a kernel with deep suspend; otherwise
+###    nothing happens. Cancelled by the screen coming back or plugging in;
+###    unplugging while dark starts the count again. Fires once per screen-off.
+###    Same wake caveats as POWERKEY_SHORT_ACTION=suspend.
+# default 0 (off)
+#SLEEP_SUSPEND_AFTER_MIN=15
 
 ### DISABLE_CPU_MIN_FREQ --- [yes/no] --- Disable set cpu freq max to min
 # default no

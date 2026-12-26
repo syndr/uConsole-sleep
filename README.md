@@ -1,4 +1,4 @@
-# uConsole-sleep v1.7
+# uConsole-sleep v1.8
 ### Sleep Service Package for uConsole
 
 This service is built for **Debian** and implemented in **Python**. It is primarily developed against the community "Rex" Debian image for the uConsole, and should also work on other Debian-based distributions (including Ubuntu).
@@ -25,7 +25,10 @@ The package ships three system-level services (root, on the system bus) plus one
 ### sleep-remap-powerkey
 `/usr/local/bin/sleep_remap_powerkey`
 
-Detects power key events and controls the screen power state.
+Detects power key events and controls the screen power state. A short press
+toggles the screen and a hold opens the desktop's power menu by default; either
+can be set to suspend-to-RAM (`POWERKEY_SHORT_ACTION`, `POWERKEY_LONG_ACTION`)
+on kernels that support it, see [Suspend-to-RAM](#suspend-to-ram).
 
 ### sleep-power-control
 `/usr/local/bin/sleep_power_control`
@@ -157,9 +160,9 @@ make itself by setting rfkill through its mechanism, which asks polkit for
 for an active local session, so the prompt does not appear. Harmless without
 blueman.
 
-Why these and not more: the BCM2712 kernel has no suspend states at all
-(`/sys/power/state` is empty) and no cpuidle driver, so "sleep" is screen-off with
-the system running. Measured on a CM5 uConsole on battery: ~4.2 W awake idle,
+Why these and not more: Rex's uConsole kernel has no suspend states
+(`/sys/power/state` is empty; see [Suspend-to-RAM](#suspend-to-ram)) and no cpuidle
+driver, so "sleep" is screen-off with the system running. Measured on a CM5 uConsole on battery: ~4.2 W awake idle,
 ~3.2 W asleep, of which the CPU is ~0.45 W and the panel plus display pipeline
 (already off) were ~1.0 W. The Pi 5 firmware does not allow `arm_freq_min` below
 1500 MHz, so the `SAVING_CPU_FREQ` clamp is already at its floor. The fan costs
@@ -209,6 +212,36 @@ sudo apt install python3-inotify python3-uinput python3-xlib swayidle sound-them
 ENV_VERSION=1.6 ./make_uconsole-sleep_package.sh
 sudo dpkg -i uconsole-sleep.deb
 ```
+
+## Suspend-to-RAM
+
+Raspberry Pi released preview suspend-to-RAM for BCM2712 (Pi 5, CM5) in December
+2026 (kernel 6.18.66+ `kernel_2712.img`, bootloader 2026-12-02+). Rex's packaged
+uConsole kernel (7.3.1 `kernel8.img`) is built without `CONFIG_SUSPEND`, so on it
+nothing below changes anything; `python3 /usr/local/lib/uconsole-sleep/suspend_support.py`
+says whether the running kernel can suspend.
+
+When the kernel lists `deep` in `/sys/power/mem_sleep`, the package can:
+
+- suspend from the power key: `POWERKEY_SHORT_ACTION=suspend` or
+  `POWERKEY_LONG_ACTION=suspend`. Besides `KEY_POWER`, the service understands the
+  `KEY_MACRO1` / `KEY_MACRO2` (656 / 657) short/long codes that the uConsole suspend
+  kernel's `axp20x-pek` patch sends. After a resume it turns the screen on and
+  ignores the key for 2 s, so the press that woke the device does not toggle the
+  screen or suspend again.
+- suspend after the screen has been off for a while on battery:
+  `SLEEP_SUSPEND_AFTER_MIN`.
+- signal the keyboard around every system suspend, whoever starts it (power key,
+  timer, logind, hypridle): a systemd-sleep hook
+  (`/usr/lib/systemd/system-sleep/uconsole-sleep-hook`) sets the `KB_SLEEP_LED` bit
+  before suspend and clears it after resume, and logs if the keyboard came back
+  unconfigured. It does not re-probe USB on failure (on the uConsole hub that wedges
+  the ports with error -71). Its output goes to the journal as `uconsole-sleep-hook`.
+
+The uConsole power key reaches the CM5 through the AXP228 PMIC and RP1, which
+cannot wake the SoC, so the community suspend kernel polls the key from an RTC
+alarm: waking can take up to ~5 s. Nothing else wakes the device (no keyboard,
+network or USB wake). Screen-off sleep stays the default.
 
 ## Setup (idle alerter)
 
@@ -280,6 +313,8 @@ Configuration file: `/etc/uconsole-sleep/config`
 | Option | Default | Description |
 |---|---|---|
 | `HOLD_TRIGGER_SEC` | `0.7` | Hold duration (seconds) to trigger power interactive menu |
+| `POWERKEY_SHORT_ACTION` | `display` | Short press: `display` (toggle screen), `suspend` (suspend-to-RAM, falls back to `display` without kernel support), `none` |
+| `POWERKEY_LONG_ACTION` | `menu` | Long press: `menu` (emit `KEY_POWER`), `suspend`, `display`, `none` |
 | `SAVING_CPU_FREQ` | `100,100` | CPU frequency (MHz) `<min,max>` applied during power saving |
 | `POWERKEY_DPMS_OFF_CMD` | (empty) | Compositor DPMS-off command run as the session user before the power-key sleep writes (e.g. `hyprctl dispatch dpms off`) |
 | `POWERKEY_DPMS_ON_CMD` | (empty) | Mirror for wake (e.g. `hyprctl dispatch dpms on`) |
@@ -293,6 +328,7 @@ Configuration file: `/etc/uconsole-sleep/config`
 | `SLEEP_WIFI_POWERSAVE` | `no` | 802.11 power save on all wireless interfaces while asleep; restored on wake |
 | `SLEEP_BT_OFF` | `no` | rfkill-block Bluetooth while asleep if nothing is connected; unblocked at wake |
 | `SLEEP_CPU_QUOTA` | (empty) | Runtime systemd CPUQuota (percent of one CPU) on user slices while asleep; cleared on wake |
+| `SLEEP_SUSPEND_AFTER_MIN` | `0` | Suspend-to-RAM after the screen has been off this many minutes on battery (0 = off; needs kernel support) |
 | `DISABLE_CPU_MIN_FREQ` | `no` | Disable setting CPU max frequency to minimum during sleep |
 | `POLL_AC_INTERVAL_SEC` | `30` | AC poll interval (seconds) while screen is off — picks up plug/unplug without waking the screen |
 | `CPU_GOVERNOR_NORMAL` | `schedutil` | Governor used at or above the exit threshold |

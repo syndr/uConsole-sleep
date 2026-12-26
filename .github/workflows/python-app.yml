@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
+    - name: Unit tests
+      run: python3 -m unittest discover tests
     - name: Build package (live)
       if: startsWith(github.ref, 'refs/heads/')
       uses: pguyot/arm-runner-action@v2
