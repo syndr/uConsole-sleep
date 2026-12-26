@@ -1,14 +1,25 @@
 import os
 
+# axp221-pek on Rex's kernel; the uConsole suspend kernel's udev rule may
+# expose the same PMIC key as axp20x-pek.
+NAMES = ("axp221-pek", "axp20x-pek")
+
 
 def find_power_key():
+    override = (os.environ.get("POWERKEY_EVENT_DEVICE") or "").strip()
+    if override:
+        return override
+
     EVENT_PATH = "/dev/input/by-path"
+    try:
+        entries = sorted(os.listdir(EVENT_PATH))
+    except OSError:
+        return ""
 
-    for evt in os.listdir(EVENT_PATH):
-        pwr_evt_path = os.path.join(EVENT_PATH, evt)
-
-        if "axp221-pek" in evt:
-            return pwr_evt_path
+    for name in NAMES:
+        for evt in entries:
+            if name in evt:
+                return os.path.join(EVENT_PATH, evt)
 
     return ""
 

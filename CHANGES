@@ -1,3 +1,22 @@
+Ver1.8
+  - suspend-to-RAM readiness for BCM2712 kernels with deep suspend (Raspberry Pi
+    preview, uConsole suspend kernels). Nothing changes on kernels without it,
+    including Rex's 7.3.1 kernel. New src/suspend_support.py (detection, CLI).
+  - sleep-remap-powerkey: POWERKEY_SHORT_ACTION (display/suspend/none) and
+    POWERKEY_LONG_ACTION (menu/suspend/display/none); suspend falls back to display
+    without kernel support. Understands KEY_MACRO1/KEY_MACRO2 (656/657), the
+    kernel-timed short/long codes of the uConsole suspend kernel's axp20x-pek.
+    After a resume the screen is turned on and the key ignored for 2s. Event
+    logic moved to src/powerkey_handler.py.
+  - find_power_key: POWERKEY_EVENT_DEVICE override; also matches axp20x-pek
+  - systemd-sleep hook (/usr/lib/systemd/system-sleep/uconsole-sleep-hook): sets
+    the KB_SLEEP_LED bit before any system suspend and clears it after resume;
+    logs an unconfigured keyboard, never re-probes USB
+  - sleep-power-control: SLEEP_SUSPEND_AFTER_MIN, suspend after the screen has been
+    off that long on battery (default off)
+  - unit tests in tests/ (make test), run in CI before the package build
+  - Makefile: VERSION 1.8
+
 Ver1.7
   - sleep-power-control: keyboard sleep signal. Before detaching the keyboard the
     service sets one bit (default: Kana) in the keyboard's HID LED output report and

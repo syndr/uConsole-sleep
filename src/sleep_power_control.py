@@ -7,7 +7,9 @@ import inotify.constants
 from find_backlight import find_backlight
 from find_internal_kb import find_internal_kb
 import kb_hid_led
+import kb_state
 import sleep_knobs
+import suspend_support
 
 SAVING_CPU_FREQ = os.environ.get("SAVING_CPU_FREQ")
 DISABLE_POWER_OFF_KB = os.environ.get("DISABLE_POWER_OFF_KB") == "yes"
@@ -20,6 +22,7 @@ KB_SLEEP_DELAY_SEC = float(os.environ.get("KB_SLEEP_DELAY_SEC") or 1.0)
 SLEEP_WIFI_POWERSAVE = os.environ.get("SLEEP_WIFI_POWERSAVE") == "yes"
 SLEEP_BT_OFF = os.environ.get("SLEEP_BT_OFF") == "yes"
 SLEEP_CPU_QUOTA = (os.environ.get("SLEEP_CPU_QUOTA") or "").strip().rstrip("%")
+SLEEP_SUSPEND_AFTER_MIN = float(os.environ.get("SLEEP_SUSPEND_AFTER_MIN") or 0)
 
 AC_ONLINE_PATH = "/sys/class/power_supply/axp22x-ac/online"
 
@@ -67,15 +70,11 @@ kb_led_unsupported_logged = False
 
 
 def kb_is_bound():
-    return os.path.islink(os.path.join(kb_device_path, "driver"))
+    return kb_state.is_bound(kb_device_path)
 
 
 def kb_is_configured():
-    try:
-        with open(os.path.join(kb_device_path, "bConfigurationValue"), "r") as f:
-            return f.read().strip() != ""
-    except OSError:
-        return False
+    return kb_state.is_configured(kb_device_path)
 
 
 def kb_set_led(on):
@@ -164,9 +163,7 @@ def kb_wake():
             # ("can't set config #1, error -71" in dmesg). Seen when the
             # keyboard MCU hung during sleep: nothing on the host can revive
             # it (the hub's port power is ganged), only a power cycle.
-            print("kb: bound but unconfigured; the keyboard is not answering USB "
-                  "requests (its controller is likely hung). Reboot, or power the "
-                  "uConsole off and on; see README 'Keyboard sleep signal'.")
+            print(kb_state.UNCONFIGURED_MSG)
             return
     kb_set_led(False)
 
@@ -222,11 +219,16 @@ def knobs_wake():
 kb_asleep = False
 kb_sleep_due = None  # monotonic time at which a pending keyboard sleep fires
 
+# Optional: suspend-to-RAM after the screen has been dark this long on battery.
+# No-op unless the kernel has deep suspend (see suspend_support.py).
+suspend_timer = suspend_support.SuspendTimer(SLEEP_SUSPEND_AFTER_MIN * 60, suspend_support.suspend)
+
 
 def screen_on():
     global kb_asleep, kb_sleep_due
     apply_onscreen_cpu_freq()
     kb_sleep_due = None
+    suspend_timer.screen_on()
     knobs_wake()
     if kb_asleep:
         kb_wake()
@@ -241,6 +243,7 @@ def screen_off():
         else:
             run_pending_kb_sleep(force=True)
     apply_offscreen_cpu_freq()
+    suspend_timer.screen_off(time.monotonic(), is_ac_plugged())
 
 
 def run_pending_kb_sleep(force=False):
@@ -286,6 +289,9 @@ if kb_led_usage is None:
 else:
     print(f"kb sleep led: {KB_SLEEP_LED}, usb suspend: {'yes' if KB_SLEEP_USB_SUSPEND else 'no'}, sleep delay: {KB_SLEEP_DELAY_SEC}s")
 print("sleep knobs: " + (", ".join(type(k).__name__ for k in knobs) or "none"))
+if suspend_timer.enabled:
+    print(f"suspend timer: {SLEEP_SUSPEND_AFTER_MIN:g} min on battery, kernel suspend "
+          f"available: {'yes' if suspend_support.suspend_available() else 'no'}")
 
 if not SAVING_CPU_FREQ:
     with open(os.path.join(cpu_policy_path, "cpuinfo_min_freq"), "r") as f:
@@ -323,6 +329,7 @@ try:
         # Already dark at startup: no flash is in progress, sleep right away.
         apply_offscreen_cpu_freq()
         run_pending_kb_sleep(force=True)
+        suspend_timer.screen_off(time.monotonic(), is_ac_plugged())
     else:
         # Screen on: make sure the keyboard is attached and its sleep signal
         # is clear, whatever state a previous run left it in.
@@ -348,6 +355,8 @@ while True:
         timeout = 1.0
         if kb_sleep_due is not None:
             timeout = max(0.05, min(timeout, kb_sleep_due - time.monotonic()))
+        if suspend_timer.due is not None:
+            timeout = max(0.05, min(timeout, suspend_timer.due - time.monotonic()))
         list(i.event_gen(yield_nones=False, timeout_s=timeout))
 
         with open(backlight_bl_path, "r") as f:
@@ -363,6 +372,7 @@ while True:
 
         if screen_off_now:
             run_pending_kb_sleep()
+            suspend_timer.poll(time.monotonic())
             now = time.time()
             if now - last_ac_check >= POLL_AC_INTERVAL_SEC:
                 last_ac_check = now
@@ -371,6 +381,7 @@ while True:
                     print(f"AC state changed while screen off: {last_ac_plugged} -> {ac}")
                     last_ac_plugged = ac
                     apply_offscreen_cpu_freq()
+                    suspend_timer.ac_changed(time.monotonic(), ac)
                     if kb_asleep:
                         if ac:
                             knobs_wake()

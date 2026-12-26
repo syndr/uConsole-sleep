@@ -8,6 +8,7 @@ mkdir -p uconsole-sleep/usr/local/lib/uconsole-sleep
 mkdir -p uconsole-sleep/etc/uconsole-sleep
 mkdir -p uconsole-sleep/etc/systemd/system
 mkdir -p uconsole-sleep/etc/polkit-1/rules.d
+mkdir -p uconsole-sleep/usr/lib/systemd/system-sleep
 
 if [[ "$WITH_IDLE_ALERTER" == "1" ]]; then
     mkdir -p uconsole-sleep/usr/local/lib/systemd/user
@@ -19,6 +20,10 @@ cp "$SCRIPT_DIR/src/find_drm_panel.py"        uconsole-sleep/usr/local/lib/ucons
 cp "$SCRIPT_DIR/src/find_framebuffer.py"      uconsole-sleep/usr/local/lib/uconsole-sleep/find_framebuffer.py
 cp "$SCRIPT_DIR/src/find_internal_kb.py"      uconsole-sleep/usr/local/lib/uconsole-sleep/find_internal_kb.py
 cp "$SCRIPT_DIR/src/kb_hid_led.py"            uconsole-sleep/usr/local/lib/uconsole-sleep/kb_hid_led.py
+cp "$SCRIPT_DIR/src/kb_state.py"              uconsole-sleep/usr/local/lib/uconsole-sleep/kb_state.py
+cp "$SCRIPT_DIR/src/suspend_support.py"       uconsole-sleep/usr/local/lib/uconsole-sleep/suspend_support.py
+cp "$SCRIPT_DIR/src/powerkey_handler.py"      uconsole-sleep/usr/local/lib/uconsole-sleep/powerkey_handler.py
+cp "$SCRIPT_DIR/src/sleep_suspend_hook.py"    uconsole-sleep/usr/local/lib/uconsole-sleep/sleep_suspend_hook.py
 cp "$SCRIPT_DIR/src/sleep_knobs.py"           uconsole-sleep/usr/local/lib/uconsole-sleep/sleep_knobs.py
 cp "$SCRIPT_DIR/src/user_session.py"          uconsole-sleep/usr/local/lib/uconsole-sleep/user_session.py
 cp "$SCRIPT_DIR/src/find_power_key.py"        uconsole-sleep/usr/local/lib/uconsole-sleep/find_power_key.py
@@ -59,6 +64,7 @@ fi
 
 cp "$SCRIPT_DIR/config.default" uconsole-sleep/etc/uconsole-sleep/config.default
 cp "$SCRIPT_DIR/polkit/50-uconsole-sleep-rfkill.rules" uconsole-sleep/etc/polkit-1/rules.d/50-uconsole-sleep-rfkill.rules
+install -m 755 "$SCRIPT_DIR/system-sleep/uconsole-sleep-hook" uconsole-sleep/usr/lib/systemd/system-sleep/uconsole-sleep-hook
 
 cp "$SCRIPT_DIR/services/sleep-power-control.service"  uconsole-sleep/etc/systemd/system/sleep-power-control.service
 cp "$SCRIPT_DIR/services/sleep-remap-powerkey.service" uconsole-sleep/etc/systemd/system/sleep-remap-powerkey.service
